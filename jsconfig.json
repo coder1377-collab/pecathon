@@ -1,0 +1,12 @@
+{
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["./src/*"],
+      "@designcodeio/threeui": ["./src/shaders/index.js"],
+      "@designcodeio/threeui/style.css": ["./src/shaders/style.css"],
+      "@designcodeio/threeui/*": ["./src/shaders/*"]
+    }
+  },
+  "exclude": ["node_modules", ".next", "backend"]
+}

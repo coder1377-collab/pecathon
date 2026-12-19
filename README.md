@@ -6,47 +6,56 @@
 
 ## ⚡ Tech Stack
 
-- **Framework**: Next.js 14 (App Router) + TypeScript
-- **Styling**: Tailwind CSS + Custom Samurai-themed Dark Mode (`#08090C`, crimson accents, gold badges)
+- **Frontend**: Next.js 14 (App Router) + JavaScript (JSX) + Tailwind CSS + Three.js (`@designcodeio/threeui` Kyoto Temple 3D landing & login flow)
+- **Backend**: FastAPI (Python 3.11+) in `backend/` with SQLite append-only event log, SSE (`Last-Event-ID`), sandboxed repo runner, `FreeBudget` rate/token limiter, and pluggable LLM providers (`gemini`, `ollama`, `mock`)
 - **Agent Network Visualization**: `@xyflow/react` (ReactFlow) with real-time active node highlighting and animated routing edges
 - **Diff Engine**: Unified diff renderer with line-by-line additions, deletions, chunk headers, and file breakdowns
-- **Event Replay Engine**: `useEventStream` supporting offline JSONL simulation with speed multipliers (1x, 2x, 5x), step execution, and live SSE fallback
+- **Event Stream Engine**: `useEventStream` supporting offline JSONL replay (`1x`, `2x`, `5x`, step execution) and live SSE streaming against the FastAPI backend
 
 ---
 
 ## 🚀 Quickstart & Run Instructions
 
 ### Prerequisites
-- Node.js 18+ (tested on Node v20/v24)
-- npm or pnpm
+- Node.js 18+
+- Python 3.11+ (for the FastAPI backend in `backend/`)
 
-### 1. Install Dependencies
+### 1. Start the Frontend (Next.js on `:3000`)
 ```bash
 npm install
-```
-
-### 2. Start the Development Server
-```bash
+cp .env.local.example .env.local   # set NEXT_PUBLIC_EVENT_SOURCE=sse to use the backend
 npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000) in your browser.
 
-### 3. Build for Production
+### 2. Start the Backend (FastAPI on `:8000`)
+```bash
+cd backend
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env               # configure LLM_PROVIDER, GEMINI_API_KEY, GEMINI_MODEL, TARGET_REPO_PATH
+uvicorn app.main:app --reload --port 8000
+```
+
+See [backend/README.md](backend/README.md) for all environment variables, provider switching, and `pytest` instructions.
+
+### 3. Build Frontend for Production
 ```bash
 npm run build
 npm start
 ```
 
 ### 4. Switch Between Replay Mode & SSE Mode
-DevPilot supports two event streams through a single interface:
-- **Replay Mode (Default)**: Replays `/runs/mission_001/events.jsonl` with interactive delays.
-- **SSE Mode**: Connects to an upstream Server-Sent Events backend at `http://localhost:8000/missions/{id}/events`.
+DevPilot supports two event sources through a single interface:
+- **Replay Mode (Default)**: Replays `public/runs/mission_001/events.jsonl` offline with interactive playback controls.
+- **SSE Mode**: Connects to the FastAPI backend at `NEXT_PUBLIC_API_URL` (default `http://localhost:8000`) with automatic `Last-Event-ID` reconnect recovery.
 
-To switch, set the environment variable:
+To switch, update `.env.local`:
 ```bash
-# In .env.local
-NEXT_PUBLIC_EVENT_SOURCE=replay # or 'sse'
+NEXT_PUBLIC_EVENT_SOURCE=sse # or 'replay'
+NEXT_PUBLIC_API_URL=http://localhost:8000
 ```
 
 ---
@@ -74,15 +83,17 @@ In the final **Mission Done** card, outcomes are presented in two distinct colum
 
 ---
 
-## 📜 Event Contract (`src/types/events.ts`)
+## 📜 Event Contract (`src/types/events.js`)
 
-Every event in DevPilot implements the discriminated union:
-```typescript
-interface BaseEvent {
-  id: number;
-  ts: string; // ISO 8601 timestamp
-  agent: 'shogun' | 'samurai' | 'sentinel' | 'shadow' | 'orchestrator';
-}
+Every event in DevPilot follows the base envelope shape (validated on the backend by `backend/app/models.py`):
+```js
+// {
+//   id: number,
+//   ts: string, // ISO 8601 timestamp
+//   agent: 'shogun' | 'samurai' | 'sentinel' | 'shadow' | 'orchestrator',
+//   type: string,
+//   data: object
+// }
 ```
 
 ### Supported Event Types:
@@ -126,21 +137,24 @@ The included replay run (`public/runs/mission_001/events.jsonl`) demonstrates a 
 
 ## 🖥️ Layout & Panels
 
+### 0. 3D Temple Landing & Login Gate
+- Interactive Kyoto Temple Night 3D sanctuary (`src/components/Scene.tsx`) with ember particles and center-split shoji doors
+- Holographic operator login terminal (`src/components/landing/LoginTerminal.tsx`) leading into the 3-column cockpit
+
 ### 1. Left Sidebar
-- Past missions navigator with status indicators (Active, Completed, Escalated)
-- `+ New Mission` button
-- Replay Controller: Stream progress bar, Play, Pause, Step forward, Reset, and Speed multiplier (1x, 2x, 5x)
-- Source mode toggle (Replay vs SSE)
+- Mission navigator loaded from `GET /missions` in SSE mode (or sample runs in Replay mode) with status indicators (Active, Completed, Escalated)
+- `+ New Mission` button (`POST /missions` launch form in SSE mode, replay reset in Replay mode)
+- Stream Controller: live event counter & connection status in SSE mode; Play, Pause, Step forward, Reset, and Speed multiplier (`1x`, `2x`, `5x`) in Replay mode
 
 ### 2. Center Timeline
-- Mission header with iteration count, branch info, and active agent badge
+- Mission header with branch info, iteration/retry counters, `FreeBudget` usage bar, theme/fullscreen toggles, and active agent badge
 - Smooth auto-scrolling event stream (automatically pauses if user scrolls up; includes "Jump to latest" button)
-- Typing / stream pulse indicator for the currently active agent
-- Fixed bottom directive input for sending comments, commands, or answers to agents
+- Fixed bottom directive input (`POST /missions/{id}/instructions` in SSE mode)
 
-### 3. Right Inspector Panel
-- **[Diff]**: Unified diff viewer for `changes.diff` with additions, deletions, line numbers, and file headers.
+### 3. Right Inspector Panel (6 Tabs)
+- **[Diff]**: Unified diff viewer (`GET /missions/{id}/diff` in SSE mode, `changes.diff` in Replay mode) with additions, deletions, line numbers, and file headers.
 - **[Terminal]**: Monospace stdout/stderr stream with copy button and filtering (All, Commands, Errors).
-- **[Files]**: Interactive repository file explorer with modified line counters and verification badges.
+- **[Files]**: Repository file explorer with modified line counters and verification badges.
 - **[State]**: Live JSON view of mission state derived in real time via event reducer (tasks, findings, retries, counters).
 - **[Agent Graph]**: Interactive ReactFlow canvas with 5 agent nodes, dynamic active aura glowing, and animated loop edges showing retry counters.
+- **[Kyoto Night]**: Embedded 3D temple shader sanctuary view.

@@ -1,1 +1,13 @@
 node_modules
+.next/
+.env*
+!.env.example
+!.env.local.example
+backend/.venv/
+__pycache__/
+*.py[cod]
+*.db
+*.db-shm
+*.db-wal
+*.tsbuildinfo
+

@@ -387,6 +387,7 @@ class MissionOrchestrator:
 
             workspace = SandboxWorkspace(repo_source_path, configured_test_command=test_command_raw)
             context = workspace.detect_project_context()
+            db.update_mission_files(self.db_path, mission_id, workspace.snapshot_files_metadata())
             has_test_runner = bool(context.test_command)
             test_cmd_str = " ".join(context.test_command) if context.test_command else "static_verify"
 
@@ -621,6 +622,7 @@ class MissionOrchestrator:
 
                 diff_text, adds, dels, changed_files = workspace.compute_unified_diff()
                 db.update_mission_diff(self.db_path, mission_id, diff_text)
+                db.update_mission_files(self.db_path, mission_id, workspace.snapshot_files_metadata())
 
                 # --- Sentinel runs real tests or deterministic static checks ---
                 self.event_bus.publish(
@@ -923,6 +925,7 @@ class MissionOrchestrator:
 
                     diff_text, adds, dels, changed_files = workspace.compute_unified_diff()
                     db.update_mission_diff(self.db_path, mission_id, diff_text)
+                    db.update_mission_files(self.db_path, mission_id, workspace.snapshot_files_metadata())
 
                     remaining = await asyncio.to_thread(workspace.scan_secrets)
                     remaining_keys = {(r.file, r.rule) for r in remaining}
@@ -1257,6 +1260,7 @@ class MissionOrchestrator:
                 payload["byok"] = False
                 self.event_bus.publish(mission_id, "budget_update", "orchestrator", payload)
             if workspace is not None:
+                db.update_mission_files(self.db_path, mission_id, workspace.snapshot_files_metadata())
                 workspace.cleanup()
             if cloned_repo_dir is not None:
                 shutil.rmtree(cloned_repo_dir.parent, ignore_errors=True)

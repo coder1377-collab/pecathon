@@ -78,6 +78,7 @@ def init_db(db_path: str) -> None:
                     tokens_used INTEGER NOT NULL DEFAULT 0,
                     llm_provider TEXT,
                     diff_text TEXT NOT NULL DEFAULT '',
+                    files_json TEXT NOT NULL DEFAULT '[]',
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL
                 );
@@ -115,6 +116,7 @@ def init_db(db_path: str) -> None:
             _ensure_column(conn, "missions", "tokens_reserved", "INTEGER NOT NULL DEFAULT 0")
             _ensure_column(conn, "missions", "tokens_used", "INTEGER NOT NULL DEFAULT 0")
             _ensure_column(conn, "missions", "llm_provider", "TEXT")
+            _ensure_column(conn, "missions", "files_json", "TEXT NOT NULL DEFAULT '[]'")
 
             # Seed default operator account if no users exist yet
             count_row = conn.execute("SELECT COUNT(*) AS c FROM users").fetchone()
@@ -475,6 +477,35 @@ def get_mission_diff(db_path: str, mission_id: str) -> str:
             (mission_id,),
         ).fetchone()
         return str(row["diff_text"]) if row else ""
+    finally:
+        conn.close()
+
+
+def update_mission_files(db_path: str, mission_id: str, files: list[dict[str, Any]]) -> None:
+    now = utc_now_iso()
+    encoded = json.dumps(files, ensure_ascii=False)
+    with _WRITE_LOCK:
+        conn = _connect(db_path)
+        try:
+            conn.execute(
+                "UPDATE missions SET files_json = ?, updated_at = ? WHERE id = ?",
+                (encoded, now, mission_id),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+
+def get_mission_files(db_path: str, mission_id: str) -> list[dict[str, Any]]:
+    conn = _connect(db_path)
+    try:
+        row = conn.execute(
+            "SELECT files_json FROM missions WHERE id = ?",
+            (mission_id,),
+        ).fetchone()
+        if not row or not row["files_json"]:
+            return []
+        return json.loads(row["files_json"])
     finally:
         conn.close()
 

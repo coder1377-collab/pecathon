@@ -351,3 +351,19 @@ async def get_diff(
         raise HTTPException(status_code=404, detail=f"Mission '{mission_id}' not found")
     _check_mission_access(mission, user)
     return db.get_mission_diff(DB_PATH, mission_id)
+
+
+@app.get("/missions/{mission_id}/files")
+async def get_mission_files(
+    mission_id: str,
+    user: UserProfile = Depends(get_current_user),
+) -> dict[str, object]:
+    mission = db.get_mission(DB_PATH, mission_id)
+    if not mission:
+        raise HTTPException(status_code=404, detail=f"Mission '{mission_id}' not found")
+    _check_mission_access(mission, user)
+    return {
+        "missionId": mission_id,
+        "repo": mission.repo,
+        "files": db.get_mission_files(DB_PATH, mission_id),
+    }

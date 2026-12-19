@@ -14,7 +14,9 @@ export function RightPanel({ missionState, activeAgent, missionId = "mission_001
             id: "diff",
             label: "Diff",
             icon: <FileDiff className="w-3.5 h-3.5"/>,
-            badge: "+42 -11",
+            badge: sourceType === "sse"
+                ? (missionState.modifiedFiles.length > 0 ? `${missionState.modifiedFiles.length}f` : undefined)
+                : "+42 -11",
         },
         {
             id: "terminal",
@@ -26,7 +28,7 @@ export function RightPanel({ missionState, activeAgent, missionId = "mission_001
             id: "files",
             label: "Files",
             icon: <FolderOpen className="w-3.5 h-3.5"/>,
-            badge: missionState.modifiedFiles.length || 2,
+            badge: sourceType === "sse" ? missionState.modifiedFiles.length : (missionState.modifiedFiles.length || 2),
         },
         {
             id: "state",
@@ -69,7 +71,7 @@ export function RightPanel({ missionState, activeAgent, missionId = "mission_001
       <div className="flex-1 overflow-hidden relative">
         {activeTab === "diff" && (<DiffViewer missionId={missionId} sourceType={sourceType} refreshKey={missionState.modifiedFiles.length + missionState.terminalLogs.length}/>)}
         {activeTab === "terminal" && <TerminalViewer logs={missionState.terminalLogs}/>}
-        {activeTab === "files" && <FilesViewer modifiedFiles={missionState.modifiedFiles}/>}
+        {activeTab === "files" && (<FilesViewer modifiedFiles={missionState.modifiedFiles} missionId={missionId} sourceType={sourceType} refreshKey={missionState.modifiedFiles.length + missionState.terminalLogs.length}/>)}
         {activeTab === "state" && <StateViewer state={missionState}/>}
         {activeTab === "graph" && (<AgentGraph activeAgent={activeAgent} retryCount={missionState.retryCount}/>)}
         {activeTab === "scene" && (<div className="h-full w-full relative">

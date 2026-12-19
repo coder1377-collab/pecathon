@@ -104,6 +104,9 @@ def test_auth_token_wallet_sse_replay_and_byok(tmp_path: Path):
             assert 0 < me["tokenBalance"] < initial_balance
             ledger = client.get("/auth/ledger", headers=headers).json()
             assert len(ledger) >= 3  # initial grant + escrow reserve + refund settlement
+            files_resp = client.get(f"/missions/{mid}/files", headers=headers)
+            assert files_resp.status_code == 200
+            assert files_resp.json()["missionId"] == mid
 
             # BYOK mission should not deduct from wallet balance
             balance_before_byok = me["tokenBalance"]

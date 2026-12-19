@@ -222,4 +222,8 @@ async def test_repo_without_test_runner_creates_index_html(tmp_path: Path, monke
 
     assert "test_passed" in seen_types
     assert "diff --git a/index.html b/index.html" in db.get_mission_diff(db_path, "mission_001")
+    files_meta = db.get_mission_files(db_path, "mission_001")
+    index_entry = next(f for f in files_meta if f["path"] == "index.html")
+    assert index_entry["status"] == "created"
+    assert "<h1>" in index_entry["content"]
     await orch.shutdown()

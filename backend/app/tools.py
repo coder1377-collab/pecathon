@@ -472,6 +472,49 @@ class SandboxWorkspace:
 
         return "".join(chunks), additions, deletions, changed_files
 
+    def snapshot_files_metadata(self, max_files: int = 80, max_content_chars: int = 12_000) -> list[dict[str, object]]:
+        """Return repository file list with modification status, line counts, and bounded content preview."""
+        current_files = self._snapshot_text_files()
+        all_paths = sorted(set(self._baseline_files.keys()) | set(current_files.keys()))
+        entries: list[dict[str, object]] = []
+
+        for rel_path in all_paths[:max_files]:
+            old_text = self._baseline_files.get(rel_path)
+            new_text = current_files.get(rel_path)
+            if new_text is None:
+                continue
+
+            if old_text is None:
+                status = "created"
+                additions = len(new_text.splitlines())
+                deletions = 0
+            elif old_text != new_text:
+                status = "modified"
+                additions = 0
+                deletions = 0
+                for dl in difflib.unified_diff(old_text.splitlines(), new_text.splitlines()):
+                    if dl.startswith("+") and not dl.startswith("+++"):
+                        additions += 1
+                    elif dl.startswith("-") and not dl.startswith("---"):
+                        deletions += 1
+            else:
+                status = "unchanged"
+                additions = 0
+                deletions = 0
+
+            entries.append(
+                {
+                    "path": rel_path,
+                    "name": Path(rel_path).name,
+                    "status": status,
+                    "additions": additions,
+                    "deletions": deletions,
+                    "content": new_text[:max_content_chars],
+                }
+            )
+
+        return entries
+
     def scan_secrets(self) -> list[SecretFinding]:
         findings: list[SecretFinding] = []
         counter = 1
@@ -589,9 +632,10 @@ def clone_git_repo_to_temp(repo_url: str, github_token: Optional[str] = None) ->
         "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
         "HOME": str(clone_parent),
         "GIT_TERMINAL_PROMPT": "0",
+        "GIT_CONFIG_NOSYSTEM": "1",
     }
 
-    cmd = ["git"]
+    cmd = ["git", "-c", "credential.helper="]
     b64_auth: Optional[str] = None
     if github_token and parsed.netloc.lower() == "github.com":
         b64_auth = base64.b64encode(f"x-access-token:{github_token.strip()}".encode("utf-8")).decode("ascii")
@@ -678,10 +722,11 @@ def push_changes_to_github(
         "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
         "HOME": str(clone_resolved.parent),
         "GIT_TERMINAL_PROMPT": "0",
+        "GIT_CONFIG_NOSYSTEM": "1",
     }
 
     def _run_git(args: list[str], with_auth: bool = False) -> subprocess.CompletedProcess[str]:
-        cmd = ["git"]
+        cmd = ["git", "-c", "credential.helper="]
         if with_auth:
             cmd.extend(["-c", f"http.https://github.com/.extraheader=AUTHORIZATION: basic {b64_auth}"])
         cmd.extend(args)
